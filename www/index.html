@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Static Plus</title>
+<meta name="claude:search" content="Static Plus es una app de cámara que graba video en alta definición con estabilizador automático y filtros de color. Se ve como una cámara de celular oscura en azul rey y negro, con un robot mascota con lente de cámara. Tiene modo demo antes/después, carga de videos para estabilizar y carrusel de filtros. Parecida a una app de cámara tipo gimbal digital.">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--rey:#1a3fd6;--rey2:#3b63ff;--ink:#fff;--bg:#000;--panel:#0b0f1c;--mut:#9aa6c7;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--rey2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(#000,#000d)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:900;font-size:20px;letter-spacing:-.5px;margin-right:auto}
+.logo b{color:var(--rey2)}
+.chip{height:36px;padding:0 12px;border-radius:18px;background:#111a33;border:1px solid #23305c;font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px}
+.chip.on{background:var(--rey);border-color:var(--rey2)}
+.ico{width:40px;height:40px;border-radius:20px;background:#111a33;display:grid;place-items:center}
+#stage{position:relative;overflow:hidden;background:#000;display:grid;place-items:center}
+#view{max-width:100%;max-height:100%;width:auto;height:auto;display:block;background:#05070f}
+.hud{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:8px;align-items:center;pointer-events:none;flex-wrap:wrap}
+.tag{background:#000b;border:1px solid #ffffff22;border-radius:10px;padding:5px 9px;font-size:12px;font-weight:500}
+#rec{display:none;color:#fff;background:#d4142a;border:0}
+#rec.on{display:block;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.55}}
+#meter{display:flex;align-items:center;gap:6px}
+#meter i{display:block;width:60px;height:6px;border-radius:3px;background:#ffffff22;overflow:hidden}
+#meter i s{display:block;height:100%;width:0;background:var(--rey2)}
+.split{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;display:none;pointer-events:none}
+.split.on{display:block}
+.split span{position:absolute;top:50%;transform:translateY(-50%);background:#000c;font-size:11px;padding:3px 7px;border-radius:8px;white-space:nowrap;font-weight:700}
+.split span:first-child{right:8px}.split span:last-child{left:8px;color:#9db3ff}
+</style>
+<div id="app">
+<header>
+  <div class="logo">
+    <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><use href="#stabi"/></svg>
+    <span>STATIC<b>+</b></span>
+  </div>
+  <button class="chip" id="resBtn" aria-label="Resolución">1080p</button>
+  <button class="chip on" id="stabBtn" aria-label="Estabilizador">◎ Estable</button>
+  <button class="ico" id="flipBtn" aria-label="Cambiar cámara"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 7h3l2-3h6l2 3h3v12H4z"/><path d="M9 13a3 3 0 0 1 5.6-1.5M15 13a3 3 0 0 1-5.6 1.5"/></svg></button>
+</header>
+
+<div id="stage">
+  <canvas id="view" width="1280" height="720"></canvas>
+  <div class="split" id="split"><span>Sin estabilizar</span><span>Static+</span></div>
+  <div class="hud">
+    <span class="tag" id="rec">● REC 00:00</span>
+    <span class="tag" id="srcTag">Demo</span>
+    <span class="tag" id="meter">Estabilidad <i><s id="meterBar"></s></i></span>
+  </div>
+<style>
+#intro{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#0f2a9a 0,#06123f 35%,#000 75%);padding:20px;text-align:center;z-index:5}
+#intro.hide{display:none}
+#intro h1{font-size:clamp(34px,9vw,52px);line-height:1.05;margin:8px 0 6px;font-weight:900;letter-spacing:-1px}
+#intro h1 b{color:var(--rey2)}
+#intro p{color:#c7d2f5;margin:0 auto 18px;max-width:34ch}
+.cta{display:grid;gap:10px;max-width:320px;margin:0 auto}
+.btn{height:52px;border-radius:26px;font-weight:700;font-size:16px;background:var(--rey);box-shadow:0 8px 30px #1a3fd666;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.alt{background:#111a33;box-shadow:none;border:1px solid #2a3a73}
+#msg{color:#ffb4b4;font-size:13px;min-height:18px;margin-top:10px}
+.float{animation:fl 3.2s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-8px)}}
+</style>
+  <div id="intro">
+    <div>
+      <svg class="float" width="150" height="150" viewBox="0 0 64 64" role="img" aria-label="Stabi, la mascota robot de Static Plus"><use href="#stabi"/></svg>
+      <h1>STATIC<b>+</b></h1>
+      <p>Graba en HD con estabilizador automático. Videos firmes, como con gimbal, y filtros de cine.</p>
+      <div class="cta">
+        <button class="btn" id="camBtn">● Abrir cámara</button>
+        <button class="btn alt" id="demoBtn">▶ Ver demo antes / después</button>
+        <label class="btn alt" for="file">⇪ Estabilizar un video</label>
+      </div>
+      <div id="msg"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+footer{background:#000;padding:8px 0 12px}
+#filters{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 14px 10px;scrollbar-width:none}
+#filters::-webkit-scrollbar{display:none}
+.f{flex:none;scroll-snap-align:center;display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--mut)}
+.f i{width:54px;height:54px;border-radius:14px;border:2px solid transparent;display:block}
+.f.on{color:#fff}.f.on i{border-color:var(--rey2);box-shadow:0 0 0 3px #1a3fd655}
+.ctrl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 22px}
+.fx{display:flex;gap:6px;flex-wrap:wrap}
+.fx button{font-size:12px;padding:6px 9px;border-radius:12px;background:#111a33;color:var(--mut)}
+.fx button.on{background:var(--rey);color:#fff}
+#shot{width:76px;height:76px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+#shot s{width:58px;height:58px;border-radius:50%;background:#d4142a;transition:.2s}
+#shot.on s{width:28px;height:28px;border-radius:7px}
+#shot:disabled{opacity:.4}
+.right{display:flex;justify-content:flex-end;gap:8px}
+#cmpBtn.on{background:var(--rey)}
+#thumb{width:48px;height:48px;border-radius:12px;background:#111a33 center/cover;border:2px solid #2a3a73;overflow:hidden}
+#thumb video{width:100%;height:100%;object-fit:cover}
+</style>
+<footer>
+  <div id="filters"></div>
+  <div class="ctrl">
+    <div class="fx">
+      <button id="fxVig" aria-pressed="false">Viñeta</button>
+      <button id="fxGrain" aria-pressed="false">Grano</button>
+      <button id="fxBars" aria-pressed="false">Cine</button>
+    </div>
+    <button id="shot" aria-label="Grabar" disabled><s></s></button>
+    <div class="right">
+      <button class="ico" id="cmpBtn" aria-label="Comparar antes y después">⇋</button>
+      <button id="thumb" aria-label="Ver último video"></button>
+    </div>
+  </div>
+</footer>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;background:#000e;display:none;place-items:center;z-index:20;padding:20px}
+#sheet.on{display:grid}
+#sheet .box{background:var(--panel);border:1px solid #23305c;border-radius:22px;padding:16px;width:min(560px,100%);display:grid;gap:12px}
+#sheet video{width:100%;border-radius:14px;background:#000;max-height:55vh}
+#sheet .row{display:flex;gap:10px;flex-wrap:wrap}
+#sheet .row .btn{flex:1;height:46px;font-size:15px}
+#sheet small{color:var(--mut)}
+</style>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="Video grabado">
+  <div class="box">
+    <video id="out" controls playsinline></video>
+    <small id="info"></small>
+    <div class="row">
+      <button class="btn" id="saveBtn">Guardar en galería</button>
+      <button class="btn alt" id="closeBtn">Cerrar</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="file" accept="video/*" hidden>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b63ff"/><stop offset="1" stop-color="#1230b0"/></linearGradient>
+    <radialGradient id="gl" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#6f8cff"/><stop offset=".35" stop-color="#0d1a4a"/><stop offset="1" stop-color="#000"/></radialGradient>
+    <symbol id="stabi" viewBox="0 0 64 64">
+      <!-- original mascot: Stabi, camera-lens robot on a gimbal -->
+      <rect x="29" y="2" width="6" height="7" rx="2" fill="#111"/>
+      <circle cx="32" cy="3" r="3" fill="#3b63ff"/>
+      <rect x="12" y="8" width="40" height="30" rx="11" fill="url(#gb)" stroke="#000" stroke-width="2.5"/>
+      <rect x="15" y="12" width="8" height="4" rx="2" fill="#000" opacity=".5"/>
+      <circle cx="32" cy="23" r="11" fill="#000"/>
+      <circle cx="32" cy="23" r="8.5" fill="url(#gl)" stroke="#3b63ff" stroke-width="1.2"/>
+      <circle cx="29" cy="20" r="2.2" fill="#fff" opacity=".9"/>
+      <circle cx="35.5" cy="26" r="1" fill="#fff" opacity=".6"/>
+      <circle cx="46" cy="13" r="1.8" fill="#ff2d46"/>
+      <path d="M8 22v10a6 6 0 0 0 6 6h2M56 22v10a6 6 0 0 1-6 6h-2" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <circle cx="8" cy="21" r="3" fill="#3b63ff" stroke="#000" stroke-width="2"/>
+      <circle cx="56" cy="21" r="3" fill="#3b63ff" stroke="#000" stroke-width="2"/>
+      <rect x="20" y="38" width="24" height="16" rx="6" fill="#111" stroke="#000" stroke-width="2"/>
+      <rect x="25" y="42" width="14" height="4" rx="2" fill="#3b63ff"/>
+      <rect x="28" y="54" width="8" height="7" rx="2" fill="#1a3fd6" stroke="#000" stroke-width="2"/>
+      <rect x="22" y="60" width="20" height="3.5" rx="1.75" fill="#000"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const view=$('#view');
+const gl=view.getContext('webgl',{preserveDrawingBuffer:false,premultipliedAlpha:false});
+const FILTERS=[
+ {n:'Natural',c:'linear-gradient(135deg,#6fa8ff,#ffd38a)'},
+ {n:'Cine',c:'linear-gradient(135deg,#0f6b78,#ff9a4a)'},
+ {n:'Azul Rey',c:'linear-gradient(135deg,#000,#1a3fd6)'},
+ {n:'Vívido',c:'linear-gradient(135deg,#ff2d6f,#2dffb0)'},
+ {n:'Cálido',c:'linear-gradient(135deg,#ffb36b,#ff6b3d)'},
+ {n:'Frío',c:'linear-gradient(135deg,#9fd8ff,#3b63ff)'},
+ {n:'Vintage',c:'linear-gradient(135deg,#c9a77a,#6d5a43)'},
+ {n:'B&N',c:'linear-gradient(135deg,#fff,#222)'},
+ {n:'Noir',c:'linear-gradient(135deg,#555,#000)'},
+ {n:'VHS',c:'linear-gradient(135deg,#ff00aa,#00e5ff)'},
+ {n:'Sueño',c:'linear-gradient(135deg,#ffd6f5,#c3d2ff)'}
+];
+$('#filters').innerHTML=FILTERS.map((f,i)=>`<button class="f${i?'':' on'}" data-i="${i}"><i style="background:${f.c}"></i>${f.n}</button>`).join('');
+
+/* ---------- WebGL ---------- */
+const vs=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;v.y=1.-v.y;gl_Position=vec4(p,0,1);}`;
+const fs=`precision highp float;varying vec2 v;uniform sampler2D t;uniform vec3 C;uniform vec3 R;uniform float Z,A,F,T,MIR,CMP,VIG,GR,BAR;
+vec2 xf(vec2 uv,vec3 c){vec2 q=(uv-.5)/Z;q.x*=A;float s=sin(-c.z),k=cos(-c.z);q=vec2(k*q.x-s*q.y,s*q.x+k*q.y);q.x/=A;q-=c.xy;q+=.5;if(MIR>.5)q.x=1.-q.x;return q;}
+float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 sat(vec3 c,float s){return mix(vec3(lum(c)),c,s);}
+void main(){
+ vec2 uv=v;vec3 cc=C;if(CMP>.5&&uv.x<.5)cc=R;
+ vec2 q=xf(uv,cc);
+ if(q.x<0.||q.y<0.||q.x>1.||q.y>1.){gl_FragColor=vec4(0,0,0,1);return;}
+ vec3 c=texture2D(t,q).rgb;
+ int f=int(F+.5);
+ if(f==1){float l=lum(c);c=mix(c,mix(vec3(.05,.35,.4),vec3(1.,.62,.32),l),.35);c=sat(c,1.1);c=(c-.5)*1.12+.5;}
+ else if(f==2){float l=lum(c);c=mix(vec3(0.,.02,.08),mix(vec3(.1,.25,.84),vec3(.85,.9,1.),smoothstep(.45,1.,l)),smoothstep(0.,.75,l));}
+ else if(f==3){c=sat(c,1.45);c=(c-.5)*1.15+.5;}
+ else if(f==4){c*=vec3(1.1,1.,.84);c=sat(c,1.1);}
+ else if(f==5){c*=vec3(.86,.98,1.14);}
+ else if(f==6){c=sat(c,.6);c=c*vec3(1.08,.98,.8)+vec3(.06,.04,0.);c=mix(c,vec3(.95,.85,.7),.08);}
+ else if(f==7){c=vec3(lum(c));c=(c-.5)*1.1+.5;}
+ else if(f==8){float l=lum(c);c=vec3(smoothstep(.15,.85,l));}
+ else if(f==9){float o=.004;c.r=texture2D(t,xf(uv+vec2(o,0.),cc)).r;c.b=texture2D(t,xf(uv-vec2(o,0.),cc)).b;c*=.9+.1*sin(uv.y*900.);c=sat(c,1.25);c+=(h(uv*T)-.5)*.05;}
+ else if(f==10){vec3 b=texture2D(t,q+vec2(.004,.004)).rgb+texture2D(t,q-vec2(.004,.004)).rgb;c=mix(c,max(c,b*.5),.6);c=mix(c,vec3(1.,.9,1.),.08);}
+ if(VIG>.5){vec2 d=uv-.5;c*=1.-smoothstep(.25,.75,length(d*vec2(A/1.6,1.)))*.6;}
+ if(GR>.5)c+=(h(uv*vec2(1013.,733.)+T)-.5)*.09;
+ if(BAR>.5){float hb=(1.-A/2.39)*.5;if(uv.y<hb||uv.y>1.-hb)c=vec3(0.);}
+ gl_FragColor=vec4(clamp(c,0.,1.),1);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.log(gl.getShaderInfoLog(o));return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const pl=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(pl);gl.vertexAttribPointer(pl,2,gl.FLOAT,false,0,0);
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]].forEach(a=>gl.texParameteri(gl.TEXTURE_2D,a[0],a[1]));
+const U={};['C','R','Z','A','F','T','MIR','CMP','VIG','GR','BAR'].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
+
+/* ---------- state ---------- */
+const S={src:null,kind:null,stab:2,filter:0,vig:0,gr:0,bar:0,cmp:0,mirror:0,facing:'environment',res:1080,stream:null,rec:null,chunks:[],t0:0,blob:null};
+const STAB=[{n:'Off',z:1,k:1},{n:'Suave',z:1.1,k:.18},{n:'Estable',z:1.15,k:.09},{n:'Pro',z:1.22,k:.045}];
+
+/* ---------- motion estimation (block matching + similarity fit) ---------- */
+const AW=160,AH=90;const ac=document.createElement('canvas');ac.width=AW;ac.height=AH;
+const ax=ac.getContext('2d',{willReadFrequently:true});
+let prev=null,cur=new Float32Array(AW*AH);
+const traj={x:0,y:0,a:0},sm={x:0,y:0,a:0},corr={x:0,y:0,a:0};
+function gray(){const d=ax.getImageData(0,0,AW,AH).data;const g=new Float32Array(AW*AH);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=d[j]*.299+d[j+1]*.587+d[j+2]*.114;return g}
+function estimate(a,b){
+ const B=10,R=7,pts=[];
+ for(let gy=0;gy<5;gy++)for(let gx=0;gx<8;gx++){
+  const bx=12+gx*18,by=10+gy*15;
+  let m=0,v=0;for(let y=0;y<B;y++)for(let x=0;x<B;x++){const p=a[(by+y)*AW+bx+x];m+=p;v+=p*p}
+  m/=B*B;v=v/(B*B)-m*m;if(v<40)continue;
+  let best=1e12,bdx=0,bdy=0;const E={};
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+   const ox=bx+dx,oy=by+dy;if(ox<0||oy<0||ox+B>AW||oy+B>AH)continue;
+   let s=0;for(let y=0;y<B;y++){const r1=(by+y)*AW+bx,r2=(oy+y)*AW+ox;for(let x=0;x<B;x++){s+=Math.abs(a[r1+x]-b[r2+x])}if(s>best)break}
+   E[dx+','+dy]=s;if(s<best){best=s;bdx=dx;bdy=dy}}
+  const g=(k)=>E[k]??best;
+  const l=g((bdx-1)+','+bdy),r=g((bdx+1)+','+bdy),u=g(bdx+','+(bdy-1)),d=g(bdx+','+(bdy+1));
+  const sx=(l-r)/(2*(l-2*best+r)||1),sy=(u-d)/(2*(u-2*best+d)||1);
+  pts.push({x:bx+B/2,y:by+B/2,dx:bdx+Math.max(-.5,Math.min(.5,sx)),dy:bdy+Math.max(-.5,Math.min(.5,sy))});
+ }
+ if(pts.length<6)return null;
+ const med=k=>{const s=pts.map(p=>p[k]).sort((a,b)=>a-b);return s[s.length>>1]};
+ const mx=med('dx'),my=med('dy');
+ const good=pts.filter(p=>Math.abs(p.dx-mx)<2&&Math.abs(p.dy-my)<2);
+ if(good.length<5)return{dx:mx,dy:my,da:0};
+ let cx=0,cy=0,tx=0,ty=0;good.forEach(p=>{cx+=p.x;cy+=p.y;tx+=p.dx;ty+=p.dy});
+ const n=good.length;cx/=n;cy/=n;tx/=n;ty/=n;
+ let sc=0,sd=0;good.forEach(p=>{const px=p.x-cx,py=p.y-cy,qx=px+p.dx-tx,qy=py+p.dy-ty;sd+=px*qx+py*qy;sc+=px*qy-py*qx});
+ return{dx:tx,dy:ty,da:Math.atan2(sc,sd)};
+}
+function stabilize(){
+ const st=STAB[S.stab];
+ if(S.stab===0){corr.x=corr.y=corr.a=0;prev=null;return 0}
+ ax.drawImage(S.src,0,0,AW,AH);cur=gray();
+ let mag=0;
+ if(prev){const m=estimate(prev,cur);
+  if(m){traj.x+=m.dx/AW;traj.y+=m.dy/AH;traj.a+=m.da;mag=Math.hypot(m.dx,m.dy)}}
+ prev=cur;
+ sm.x+=(traj.x-sm.x)*st.k;sm.y+=(traj.y-sm.y)*st.k;sm.a+=(traj.a-sm.a)*st.k;
+ const lim=(1-1/st.z)/2*.95;
+ corr.x=Math.max(-lim,Math.min(lim,sm.x-traj.x));corr.y=Math.max(-lim,Math.min(lim,sm.y-traj.y));corr.a=Math.max(-.08,Math.min(.08,sm.a-traj.a));
+ // keep smooth path within crop budget
+ sm.x=traj.x+corr.x;sm.y=traj.y+corr.y;sm.a=traj.a+corr.a;
+ return mag;
+}
+
+/* ---------- demo source: procedural handheld footage ---------- */
+function makeDemo(){
+ const W=1280,H=720,world=document.createElement('canvas');world.width=1600;world.height=960;const w=world.getContext('2d');
+ let g=w.createLinearGradient(0,0,0,960);g.addColorStop(0,'#0a1b5c');g.addColorStop(.55,'#3b63ff');g.addColorStop(.56,'#ffb36b');g.addColorStop(1,'#2a1a2e');w.fillStyle=g;w.fillRect(0,0,1600,960);
+ w.fillStyle='#ffd38a';w.beginPath();w.arc(1150,470,70,0,7);w.fill();
+ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let i=0;i<34;i++){const bw=40+rnd()*90,bh=150+rnd()*380,x=i*48-20+rnd()*20,y=960-bh-120;
+  w.fillStyle=`hsl(228,45%,${6+rnd()*10}%)`;w.fillRect(x,y,bw,bh+120);
+  for(let yy=y+10;yy<y+bh;yy+=18)for(let xx=x+6;xx<x+bw-8;xx+=14)if(rnd()>.45){w.fillStyle=rnd()>.7?'#ffd38a':'#9db3ff';w.fillRect(xx,yy,6,9)}}
+ w.fillStyle='#000';w.fillRect(0,880,1600,80);
+ for(let x=0;x<1600;x+=120){w.fillStyle='#ffd38a';w.fillRect(x,915,60,8)}
+ w.font='900 120px Rubik,sans-serif';w.fillStyle='#ffffffdd';w.fillText('STATIC+',520,230);
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ c.tick=t=>{ // walking hand shake
+  const sx=Math.sin(t*9.1)*14+Math.sin(t*23.7)*6+Math.sin(t*3.1)*10,sy=Math.abs(Math.sin(t*6.2))*22+Math.sin(t*17.3)*5,ra=Math.sin(t*5.3)*.025+Math.sin(t*13.1)*.008;
+  const pan=Math.sin(t*.25)*60;
+  x.save();x.translate(W/2,H/2);x.rotate(ra);x.drawImage(world,-W/2-160+pan+sx,-H/2-120+sy);x.restore();
+ };
+ return c;
+}
+
+/* ---------- render loop ---------- */
+let raf=0,lastT=0,meterV=0;
+function frame(t){
+ raf=requestAnimationFrame(frame);
+ if(!S.src)return;
+ if(S.kind==='demo')S.src.tick(t/1000);
+ const vw=S.src.videoWidth||S.src.width,vh=S.src.videoHeight||S.src.height;if(!vw)return;
+ if(S.kind==='file'&&S.src.paused)return;
+ const tw=S.kind==='demo'?vw:Math.round(Math.min(S.res/Math.min(vw,vh),1)*vw),th=Math.round(tw*vh/vw);
+ if(view.width!==tw||view.height!==th){view.width=tw;view.height=th}
+ const mag=stabilize();meterV+= (Math.max(0,1-mag/6)-meterV)*.1;
+ $('#meterBar').style.width=(S.stab?Math.round(40+meterV*60):10)+'%';
+ gl.viewport(0,0,view.width,view.height);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,S.src);
+ const z=STAB[S.stab].z;
+ gl.uniform3f(U.C,corr.x,corr.y,corr.a);gl.uniform3f(U.R,0,0,0);
+ gl.uniform1f(U.Z,z);gl.uniform1f(U.A,vw/vh);gl.uniform1f(U.F,S.filter);gl.uniform1f(U.T,(t%1000)/10);
+ gl.uniform1f(U.MIR,S.mirror);gl.uniform1f(U.CMP,S.cmp);gl.uniform1f(U.VIG,S.vig);gl.uniform1f(U.GR,S.gr);gl.uniform1f(U.BAR,S.bar);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ if(S.rec){const s=((performance.now()-S.t0)/1000)|0;$('#rec').textContent=`● REC ${String(s/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
+}
+function resetTraj(){prev=null;traj.x=traj.y=traj.a=0;sm.x=sm.y=sm.a=0}
+
+function stopSrc(){if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}if(S.kind==='file'&&S.src)S.src.pause()}
+function ready(label){$('#intro').classList.add('hide');$('#srcTag').textContent=label;$('#shot').disabled=false;resetTraj();if(!raf)raf=requestAnimationFrame(frame)}
+
+async function openCam(){
+ $('#msg').textContent='';
+ try{
+  stopSrc();
+  const long=S.res===2160?3840:S.res===1080?1920:1280;
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:long},height:{ideal:Math.round(long*9/16)},frameRate:{ideal:30}},audio:true});
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=st;await v.play();
+  S.stream=st;S.src=v;S.kind='cam';S.mirror=S.facing==='user'?1:0;
+  const s=st.getVideoTracks()[0].getSettings();ready(`Cámara ${s.width||''}×${s.height||''}`);
+ }catch(e){$('#msg').textContent='No se pudo abrir la cámara aquí. En la app instalada sí funciona; prueba la demo o sube un video.'}
+}
+function openDemo(){stopSrc();S.src=makeDemo();S.kind='demo';S.mirror=0;S.cmp=1;$('#cmpBtn').classList.add('on');$('#split').classList.add('on');ready('Demo · cámara en mano')}
+function openFile(f){
+ stopSrc();const v=document.createElement('video');v.src=URL.createObjectURL(f);v.playsInline=true;v.loop=false;v.muted=false;
+ v.onloadeddata=()=>{S.src=v;S.kind='file';S.mirror=0;ready('Video subido · pulsa grabar para exportar');v.play().catch(()=>{v.muted=true;v.play()})};
+ v.onended=()=>{if(S.rec)stopRec()};
+}
+
+/* ---------- recording ---------- */
+function pickMime(){const c=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
+function startRec(){
+ if(!window.MediaRecorder){$('#srcTag').textContent='Este navegador no puede grabar';return}
+ const out=view.captureStream(30);
+ if(S.stream)S.stream.getAudioTracks().forEach(t=>out.addTrack(t));
+ if(S.kind==='file'){S.src.currentTime=0;S.src.play();try{const a=S.src.captureStream?S.src.captureStream():S.src.mozCaptureStream();a.getAudioTracks().forEach(t=>out.addTrack(t))}catch(e){}}
+ const mime=pickMime(),bps=S.res===2160?35e6:S.res===1080?16e6:8e6;
+ const r=new MediaRecorder(out,mime?{mimeType:mime,videoBitsPerSecond:bps,audioBitsPerSecond:192000}:{videoBitsPerSecond:bps});
+ S.chunks=[];r.ondataavailable=e=>e.data.size&&S.chunks.push(e.data);r.onstop=done;r.start(500);
+ S.rec=r;S.t0=performance.now();$('#shot').classList.add('on');$('#rec').classList.add('on');$('#shot').setAttribute('aria-label','Detener');
+}
+function stopRec(){if(!S.rec)return;S.rec.stop();S.rec=null;$('#shot').classList.remove('on');$('#rec').classList.remove('on');$('#shot').setAttribute('aria-label','Grabar')}
+function done(){
+ const type=S.chunks[0]?.type||'video/webm';S.blob=new Blob(S.chunks,{type});
+ const url=URL.createObjectURL(S.blob);$('#out').src=url;
+ $('#thumb').innerHTML=`<video src="${url}" muted playsinline></video>`;
+ $('#info').textContent=`${view.width}×${view.height} · ${(S.blob.size/1048576).toFixed(1)} MB · ${FILTERS[S.filter].n} · Estabilizador ${STAB[S.stab].n}`;
+ $('#sheet').classList.add('on');
+}
+async function save(){
+ const ext=S.blob.type.includes('mp4')?'mp4':'webm',name=`StaticPlus_${Date.now()}.${ext}`;
+ const P=window.Capacitor&&window.Capacitor.Plugins;
+ try{
+  if(P&&P.Filesystem){
+   const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(S.blob)});
+   const res=await P.Filesystem.writeFile({path:'StaticPlus/'+name,data:b64,directory:'DOCUMENTS',recursive:true});
+   if(P.Share)await P.Share.share({title:'Static Plus',url:res.uri});
+   $('#info').textContent='Guardado en Documentos/StaticPlus ✓';return;
+  }
+  const f=new File([S.blob],name,{type:S.blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Static Plus'});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(S.blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  $('#info').textContent='Descarga iniciada. (En esta vista previa las descargas están bloqueadas; en la app se guardan en tu celular.)';
+ }catch(e){$('#info').textContent='No se pudo guardar aquí. En la app instalada se guarda en tu celular.'}
+}
+
+/* ---------- UI ---------- */
+$('#camBtn').onclick=openCam;$('#demoBtn').onclick=openDemo;
+$('#file').onchange=e=>e.target.files[0]&&openFile(e.target.files[0]);
+$('#shot').onclick=()=>S.rec?stopRec():startRec();
+$('#closeBtn').onclick=()=>$('#sheet').classList.remove('on');
+$('#saveBtn').onclick=save;
+$('#thumb').onclick=()=>S.blob&&$('#sheet').classList.add('on');
+$('#filters').onclick=e=>{const b=e.target.closest('.f');if(!b)return;document.querySelectorAll('.f').forEach(x=>x.classList.toggle('on',x===b));S.filter=+b.dataset.i;b.scrollIntoView({inline:'center',behavior:'smooth',block:'nearest'})};
+const RES=[720,1080,2160],RL={720:'720p',1080:'1080p',2160:'4K'};
+$('#resBtn').onclick=()=>{if(S.rec)return;S.res=RES[(RES.indexOf(S.res)+1)%3];$('#resBtn').textContent=RL[S.res];if(S.kind==='cam')openCam()};
+$('#stabBtn').onclick=()=>{S.stab=(S.stab+1)%4;const b=$('#stabBtn');b.textContent='◎ '+STAB[S.stab].n;b.classList.toggle('on',S.stab>0);resetTraj()};
+$('#flipBtn').onclick=()=>{if(S.rec)return;S.facing=S.facing==='user'?'environment':'user';if(S.kind==='cam')openCam()};
+$('#cmpBtn').onclick=()=>{S.cmp=S.cmp?0:1;$('#cmpBtn').classList.toggle('on',!!S.cmp);$('#split').classList.toggle('on',!!S.cmp)};
+[['#fxVig','vig'],['#fxGrain','gr'],['#fxBars','bar']].forEach(([id,k])=>{$(id).onclick=()=>{S[k]=S[k]?0:1;$(id).classList.toggle('on',!!S[k]);$(id).setAttribute('aria-pressed',!!S[k])}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#sheet').classList.remove('on')});
+}
+</script>
+</body>
+</html>
